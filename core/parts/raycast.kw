@@ -1,0 +1,423 @@
+# raycast: first-person (or behind-the-back) view of a height map, one ray per screen column, hidden parts handled.
+# You write the game: map, colours, controls, rules, HUD. In work.kw:
+#   include lib/raycast.kw
+#   list ray_h = file "data/world_h.txt"   # height per cell, row by row (`mesh world DIR` makes maps; or write your own)
+#   list ray_t = file "data/world_t.txt"   # colour type per cell: 1, 2, ..
+#   a sky/ground background object last; in one hidden object's `on run`:
+#     &ray_setup(48, 160, R, G, B)         # map side, rays per frame (cost), fog colour (match the sky)
+#     &ray_type(R, G, B)                   # once per colour type in order, up to the highest type the map uses (mesh world: 9)
+#     then set the start ($ray_x $ray_z; setup puts it at the map centre) and add things (after setup only)
+#     forever: your input, then &ray_draw()
+# Camera: $ray_x $ray_z (cells), $ray_yaw (degrees), $ray_pitch (pixels, + up), $ray_far (view distance),
+#   $ray_back (>0: camera that many cells behind, for third person)
+# Movement if you want it: &ray_walk(forward, side, speed, jump)  forward/side -1..1 and jump 0/1 (set variables from
+#   your key checks), wall collision, climbs 1, gravity
+#   &ray_look(sensitivity) mouse look (pointer lock on fast runtimes, drag otherwise; do not declare $M_LOCK yourself)
+# Things (anything standing in the world): &ray_thing(x, z, width, height, lift, "#rrggbb") -> its number is $ray_n;
+#   lift = gap above the ground (stack things to build shapes). At most 5000/cols of them show (nearest first). Move @ray_ox/@ray_oz, hide @ray_os[i] = 0, recolour @ray_oc[i]
+# &ray_aim() = number of the nearest thing visible at the screen centre, 0 = none. &ray_ground(x, z) = height.
+# &ray_edit(by) raises or lowers the cell looked at, within 6 cells.
+
+var ray_N = 0
+var ray_cols = 160
+var ray_far = 22
+var ray_focal = 343
+var ray_x = 24.5
+var ray_z = 24.5
+var ray_yaw = 0
+var ray_pitch = 0
+var ray_back = 0
+var ray_fy = 3
+var ray_vy = 0
+var ray_eye = 0
+var ray_hor = 0
+var ray_cw = 3
+var ray_fr = 0
+var ray_fg = 0
+var ray_fb = 0
+var ray_n = 0
+var ray_grab = 0
+var ray_lx = 0
+var ray_ly = 0
+var ray_col = 0
+var ray_sx = 0
+var ray_a = 0
+var ray_dx = 0
+var ray_dz = 0
+var ray_mx = 0
+var ray_mz = 0
+var ray_ax = 0
+var ray_az = 0
+var ray_stx = 0
+var ray_stz = 0
+var ray_sdx = 0
+var ray_sdz = 0
+var ray_face = 0
+var ray_t2 = 0
+var ray_h2 = 0
+var ray_cell = 0
+var ray_pd = 0
+var ray_sy = 0
+var ray_top = 0
+var ray_steps = 0
+var ray_fish = 1
+var ray_fog = 0
+var ray_i = 0
+var ray_nv = 0
+var ray_ne = 1
+var ray_px = 0
+var ray_pz = 0
+var "$TESSVM" = 0
+var "$M_LOCK" = 0
+var "$DELTA_X" = 0
+var "$DELTA_Y" = 0
+list ray_off = []
+list ray_cos = []
+list ray_pal = []
+list ray_ox = []
+list ray_oz = []
+list ray_ow = []
+list ray_os = []
+list ray_ol = []
+list ray_oc = []
+list ray_vis = []
+list ray_dep = []
+list ray_scx = []
+list ray_clip = []
+
+def ray_setup(side, cols, r, g, b)
+  $ray_N = :side
+  $ray_cols = :cols
+  $ray_fr = :r
+  $ray_fg = :g
+  $ray_fb = :b
+  $ray_x = :side / 2 + 0.5
+  $ray_z = :side / 2 + 0.5
+  $ray_cw = 480 / :cols
+  $ray_i = 1
+  repeat :cols
+    $ray_a = atan((-240 + ($ray_i - 0.5) * $ray_cw) / $ray_focal)
+    @ray_off add $ray_a
+    @ray_cos add cos($ray_a)
+    $ray_i += 1
+    nodelay
+  $ray_fy = &ray_ground($ray_x, $ray_z)
+
+# one colour type: top, two shaded sides, each in 6 steps toward the fog colour
+def ray_type(r, g, b)
+  &ray_shades(:r, :g, :b)
+  &ray_shades(:r * 0.75, :g * 0.75, :b * 0.75)
+  &ray_shades(:r * 0.6, :g * 0.6, :b * 0.6)
+
+def ray_shades(r, g, b)
+  $ray_fog = 0
+  repeat 6
+    $ray_t2 = $ray_fog / 7
+    @ray_pal add hex(floor(:r + ($ray_fr - :r) * $ray_t2), floor(:g + ($ray_fg - :g) * $ray_t2), floor(:b + ($ray_fb - :b) * $ray_t2))
+    $ray_fog += 1
+    nodelay
+
+## height of the cell at a map position (outside the map = a wall)
+def ray_ground(gx, gz)
+  local g
+  ^g = 99
+  if :gx >= 0 and :gx < $ray_N and :gz >= 0 and :gz < $ray_N
+    ^g = @ray_h[floor(:gz) * $ray_N + floor(:gx) + 1]
+  return ^g
+
+def ray_walk(forward, side, speed, jump)
+  local nx
+  local nz
+  local h
+  ^nx = sin($ray_yaw) * :forward + cos($ray_yaw) * :side
+  ^nz = cos($ray_yaw) * :forward - sin($ray_yaw) * :side
+  # one axis at a time, so a wall can be slid along
+  if &ray_ground($ray_x + ^nx * (:speed + 0.35), $ray_z) <= $ray_fy + 1.05
+    $ray_x += ^nx * :speed
+  if &ray_ground($ray_x, $ray_z + ^nz * (:speed + 0.35)) <= $ray_fy + 1.05
+    $ray_z += ^nz * :speed
+  $ray_vy -= 0.012
+  $ray_fy += $ray_vy
+  ^h = &ray_ground($ray_x, $ray_z)
+  if $ray_fy <= ^h
+    $ray_fy = ^h
+    $ray_vy = 0
+    if :jump == 1
+      $ray_vy = 0.17
+
+def ray_look(sensitivity)
+  if ${$TESSVM} == 1
+    if mouse.down
+      ${$M_LOCK} = 1
+    $ray_yaw += ${$DELTA_X} * :sensitivity
+    $ray_pitch += ${$DELTA_Y} * :sensitivity * 2
+  elif mouse.down
+    if $ray_grab == 1
+      $ray_yaw += (mouse.x - $ray_lx) * :sensitivity
+      $ray_pitch += (mouse.y - $ray_ly) * :sensitivity * 2
+    $ray_lx = mouse.x
+    $ray_ly = mouse.y
+    $ray_grab = 1
+  else
+    $ray_grab = 0
+  if $ray_pitch > 160
+    $ray_pitch = 160
+  if $ray_pitch < -160
+    $ray_pitch = -160
+
+def ray_edit(by)
+  local d
+  ^d = 0.2
+  repeat 58
+    $ray_mx = floor($ray_x + sin($ray_yaw) * ^d)
+    $ray_mz = floor($ray_z + cos($ray_yaw) * ^d)
+    if $ray_mx >= 0 and $ray_mx < $ray_N and $ray_mz >= 0 and $ray_mz < $ray_N
+      $ray_cell = $ray_mz * $ray_N + $ray_mx + 1
+      if @ray_h[$ray_cell] > $ray_eye - $ray_hor * ^d / $ray_focal
+        if @ray_h[$ray_cell] + :by >= 0
+          @ray_h[$ray_cell] = @ray_h[$ray_cell] + :by
+        break
+    ^d += 0.1
+    nodelay
+
+def ray_thing(x, z, width, height, lift, colour)
+  @ray_ox add :x
+  @ray_oz add :z
+  @ray_ow add :width
+  @ray_os add :height
+  @ray_ol add :lift
+  @ray_oc add :colour
+  @ray_vis add 0
+  @ray_dep add 0
+  @ray_scx add 0
+  if len(@ray_clip) + $ray_cols <= 5000
+    repeat $ray_cols
+      @ray_clip add 0
+      nodelay
+  $ray_n = len(@ray_ox)
+
+# number of the nearest visible thing under the screen centre (uses the last frame drawn)
+def ray_aim()
+  local k
+  local i
+  local f
+  local low
+  local hit
+  ^hit = 0
+  ^k = 1
+  repeat $ray_nv
+    ^i = @ray_vis[^k]
+    ^f = $ray_focal / @ray_dep[^i]
+    ^low = $ray_hor + (&ray_ground(@ray_ox[^i], @ray_oz[^i]) + @ray_ol[^i] - $ray_eye) * ^f
+    if abs(@ray_scx[^i]) < @ray_ow[^i] * ^f / 2 and ^low < 0 and ^low + @ray_os[^i] * ^f > 0 and @ray_clip[(^k - 1) * $ray_cols + $ray_cols // 2] < 0
+      ^hit = ^i
+      break
+    ^k += 1
+    nodelay
+  return ^hit
+
+# things in view, nearest first
+def ray_see()
+  local i
+  local j
+  $ray_nv = 0
+  ^i = 1
+  repeat len(@ray_ox)
+    if @ray_os[^i] > 0
+      $ray_dx = @ray_ox[^i] - $ray_x
+      $ray_dz = @ray_oz[^i] - $ray_z
+      $ray_pd = $ray_dx * sin($ray_yaw) + $ray_dz * cos($ray_yaw)
+      if $ray_pd > 0.4 and $ray_pd < $ray_far
+        @ray_dep[^i] = $ray_pd
+        @ray_scx[^i] = ($ray_dx * cos($ray_yaw) - $ray_dz * sin($ray_yaw)) * $ray_focal / $ray_pd
+        $ray_nv += 1
+        ^j = $ray_nv
+        while ^j > 1
+          if @ray_dep[@ray_vis[^j - 1]] <= $ray_pd
+            break
+          @ray_vis[^j] = @ray_vis[^j - 1]
+          ^j -= 1
+          nodelay
+        @ray_vis[^j] = ^i
+    ^i += 1
+    nodelay
+  if $ray_nv > len(@ray_clip) // $ray_cols
+    $ray_nv = len(@ray_clip) // $ray_cols
+
+# note how high the terrain has risen where the ray passes a thing
+def ray_mark(depth)
+  while $ray_ne <= $ray_nv
+    if @ray_dep[@ray_vis[$ray_ne]] >= :depth
+      break
+    @ray_clip[($ray_ne - 1) * $ray_cols + $ray_col] = $ray_top
+    $ray_ne += 1
+    nodelay
+
+# far things first, one strip per screen column, each starting above the terrain noted there
+def ray_things()
+  local k
+  local i
+  local f
+  local half
+  local low
+  local high
+  local last
+  ^k = $ray_nv
+  repeat $ray_nv
+    ^i = @ray_vis[^k]
+    ^f = $ray_focal / @ray_dep[^i]
+    ^low = $ray_hor + (&ray_ground(@ray_ox[^i], @ray_oz[^i]) + @ray_ol[^i] - $ray_eye) * ^f
+    ^high = ^low + @ray_os[^i] * ^f
+    ^half = @ray_ow[^i] * ^f / 2
+    $ray_col = floor((@ray_scx[^i] - ^half + 240) / $ray_cw) + 1
+    if $ray_col < 1
+      $ray_col = 1
+    ^last = floor((@ray_scx[^i] + ^half + 240) / $ray_cw) + 1
+    if ^last > $ray_cols
+      ^last = $ray_cols
+    pen_color(@ray_oc[^i])
+    while $ray_col <= ^last
+      $ray_sx = -240 + ($ray_col - 0.5) * $ray_cw
+      $ray_sy = @ray_clip[(^k - 1) * $ray_cols + $ray_col]
+      if ^low > $ray_sy
+        $ray_sy = ^low
+      &ray_line($ray_sy, ^high)
+      $ray_col += 1
+      nodelay
+    ^k -= 1
+    nodelay
+
+def ray_line(low, high)
+  if :high > :low and :low < 135 and :high > -135
+    if :low < -135
+      goto $ray_sx, -135
+    else
+      goto $ray_sx, :low
+    pen_down
+    if :high > 135
+      goto $ray_sx, 135
+    else
+      goto $ray_sx, :high
+    pen_up
+
+# one vertical piece of the current column, then move the fill line up
+def ray_seg(top, face)
+  # neighbouring cells differ by one shade step, so the grid shows
+  $ray_i = $ray_fog + ($ray_mx + $ray_mz) % 2
+  if $ray_i > 5
+    $ray_i = 5
+  pen_color(@ray_pal[(@ray_t[$ray_cell] - 1) * 18 + :face * 6 + $ray_i + 1])
+  &ray_line($ray_top, :top)
+  $ray_top = :top
+
+# one screen column: step cell by cell (DDA), draw each side and top that rises above what is drawn
+def ray_column()
+  $ray_a = $ray_yaw + @ray_off[$ray_col]
+  $ray_fish = @ray_cos[$ray_col]
+  $ray_sx = -240 + ($ray_col - 0.5) * $ray_cw
+  $ray_dx = sin($ray_a)
+  $ray_dz = cos($ray_a)
+  if $ray_dx == 0
+    $ray_dx = 0.0001
+  if $ray_dz == 0
+    $ray_dz = 0.0001
+  $ray_ax = abs(1 / $ray_dx)
+  $ray_az = abs(1 / $ray_dz)
+  $ray_mx = floor($ray_x)
+  $ray_mz = floor($ray_z)
+  if $ray_dx > 0
+    $ray_stx = 1
+    $ray_sdx = ($ray_mx + 1 - $ray_x) * $ray_ax
+  else
+    $ray_stx = -1
+    $ray_sdx = ($ray_x - $ray_mx) * $ray_ax
+  if $ray_dz > 0
+    $ray_stz = 1
+    $ray_sdz = ($ray_mz + 1 - $ray_z) * $ray_az
+  else
+    $ray_stz = -1
+    $ray_sdz = ($ray_z - $ray_mz) * $ray_az
+  $ray_top = -135
+  $ray_steps = 0
+  $ray_fog = 0
+  $ray_cell = $ray_mz * $ray_N + $ray_mx + 1
+  $ray_h2 = @ray_h[$ray_cell]
+  $ray_ne = 1
+  if $ray_nv > 0
+    if $ray_sdx < $ray_sdz
+      &ray_mark($ray_sdx * $ray_fish)
+    else
+      &ray_mark($ray_sdz * $ray_fish)
+  if $ray_eye > $ray_h2
+    if $ray_sdx < $ray_sdz
+      $ray_t2 = $ray_sdx
+    else
+      $ray_t2 = $ray_sdz
+    $ray_sy = $ray_hor + ($ray_h2 - $ray_eye) * $ray_focal / ($ray_t2 * $ray_fish + 0.001)
+    if $ray_sy > $ray_top
+      &ray_seg($ray_sy, 0)
+  while $ray_top < 135 and $ray_steps < $ray_far * 1.5
+    if $ray_sdx < $ray_sdz
+      $ray_t2 = $ray_sdx
+      $ray_sdx += $ray_ax
+      $ray_mx += $ray_stx
+      $ray_face = 1
+    else
+      $ray_t2 = $ray_sdz
+      $ray_sdz += $ray_az
+      $ray_mz += $ray_stz
+      $ray_face = 2
+    $ray_pd = $ray_t2 * $ray_fish + 0.001
+    if $ray_mx < 0 or $ray_mx >= $ray_N or $ray_mz < 0 or $ray_mz >= $ray_N or $ray_pd > $ray_far
+      break
+    $ray_cell = $ray_mz * $ray_N + $ray_mx + 1
+    $ray_h2 = @ray_h[$ray_cell]
+    $ray_fog = floor($ray_pd / $ray_far * 6)
+    if $ray_fog > 5
+      $ray_fog = 5
+    $ray_sy = $ray_hor + ($ray_h2 - $ray_eye) * $ray_focal / $ray_pd
+    if $ray_sy > $ray_top
+      &ray_seg($ray_sy, $ray_face)
+    if $ray_ne <= $ray_nv
+      if $ray_sdx < $ray_sdz
+        &ray_mark($ray_sdx * $ray_fish)
+      else
+        &ray_mark($ray_sdz * $ray_fish)
+    if $ray_eye > $ray_h2
+      if $ray_sdx < $ray_sdz
+        $ray_sy = $ray_hor + ($ray_h2 - $ray_eye) * $ray_focal / ($ray_sdx * $ray_fish + 0.001)
+      else
+        $ray_sy = $ray_hor + ($ray_h2 - $ray_eye) * $ray_focal / ($ray_sdz * $ray_fish + 0.001)
+      if $ray_sy > $ray_top
+        &ray_seg($ray_sy, 0)
+    $ray_steps += 1
+    nodelay
+  &ray_mark(9999)
+
+def ray_draw()
+  $ray_eye = $ray_fy + 1.6
+  $ray_hor = 0 - $ray_pitch
+  $ray_px = $ray_x
+  $ray_pz = $ray_z
+  if $ray_back > 0
+    # step the camera back, stopping before a wall
+    $ray_pd = 0
+    while $ray_pd < $ray_back
+      if &ray_ground($ray_px - sin($ray_yaw) * ($ray_pd + 0.3), $ray_pz - cos($ray_yaw) * ($ray_pd + 0.3)) > $ray_eye
+        break
+      $ray_pd += 0.25
+      nodelay
+    $ray_x = $ray_px - sin($ray_yaw) * $ray_pd
+    $ray_z = $ray_pz - cos($ray_yaw) * $ray_pd
+    $ray_eye += $ray_pd * 0.35
+  &ray_see()
+  pen_clear
+  pen_width($ray_cw + 1)
+  $ray_col = 1
+  repeat $ray_cols
+    &ray_column()
+    $ray_col += 1
+    nodelay
+  &ray_things()
+  $ray_x = $ray_px
+  $ray_z = $ray_pz

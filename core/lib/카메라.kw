@@ -1,0 +1,42 @@
+## 카메라: ease camera to target until time. needs var cameraX=0, cameraY=0, zoom=1, roll=0
+def 카메라(time, "x", tx, "y", ty, "zoom", tz, "roll", tr, "speed", n)
+  until timer >= :time
+    $cameraX += (:tx - $cameraX) / :n
+    $cameraY += (:ty - $cameraY) / :n
+    $zoom += (:tz - $zoom) / :n
+    $roll += (:tr - $roll) / :n
+
+## theta: place a world-space element through the camera, call in its forever. depth 1 = the world, 0.3 = far behind (parallax), 1.5 = in front, 0 = the camera only zooms and rolls it
+def theta(a, "x", wx, "y", wy, "size", s, "depth", d)
+  local px, py
+  ^px = :wx - $cameraX * :d
+  ^py = :wy - $cameraY * :d
+  goto (cos($roll) * ^px - sin($roll) * ^py) * $zoom, (sin($roll) * ^px + cos($roll) * ^py) * $zoom
+  rot = :a - $roll
+  size = :s * $zoom
+
+## 흔들기: shake this object, dying out (no camera). call from background and main objects
+def 흔들기(power)
+  local p
+  ^p = :power
+  while ^p > 0.5
+    x += ^p
+    y += ^p * 0.6
+    wait 0.02
+    x += 0 - ^p
+    y += 0 - ^p * 0.6
+    wait 0.02
+    ^p = ^p * 0.7
+
+## 진동: screen shake through the camera: everything placed by theta shakes together. call once, from one object; write that object first in the file, or the others lag a tick
+def 진동(power)
+  local p
+  ^p = :power
+  while ^p > 0.5
+    $cameraX += ^p
+    $cameraY += ^p * 0.6
+    wait 0.02
+    $cameraX += 0 - ^p
+    $cameraY += 0 - ^p * 0.6
+    wait 0.02
+    ^p = ^p * 0.7

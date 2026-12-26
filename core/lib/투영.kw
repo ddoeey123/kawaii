@@ -1,0 +1,9 @@
+## 투영: 3D point -> screen. needs var focal=200, sx=0, sy=0
+def 투영(wx, wy, wz)
+  $sx = :wx * $focal / :wz
+  $sy = :wy * $focal / :wz
+
+## 회전Y: rotate about y. needs var rx=0, rz=0
+def 회전Y(wx, wz, a)
+  $rx = :wx * cos(:a) - :wz * sin(:a)
+  $rz = :wx * sin(:a) + :wz * cos(:a)

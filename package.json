@@ -1,0 +1,38 @@
+{
+  "name": "ent-kawaii",
+  "version": "1.6.0",
+  "description": "AI가 엔트리(playentry.org) 작품을 텍스트로 쓰고, .ent로 빌드하고, 직접 돌려 확인하는 도구 / Let an AI write Entry works as text, build .ent, run and verify them",
+  "keywords": [
+    "entry",
+    "playentry",
+    "엔트리",
+    "ai",
+    "vibe-coding",
+    "ent",
+    "coding-agent"
+  ],
+  "author": "ddoeey123",
+  "license": "PolyForm-Strict-1.0.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ddoeey123/kawaii.git"
+  },
+  "homepage": "https://github.com/ddoeey123/kawaii#readme",
+  "bugs": {
+    "url": "https://github.com/ddoeey123/kawaii/issues"
+  },
+  "bin": {
+    "kawaii": "bin/kawaii.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "core",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}

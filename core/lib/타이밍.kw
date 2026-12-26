@@ -1,0 +1,17 @@
+## 기다리기: wait for absolute timer time
+def 기다리기(t)
+  wait until timer >= :t
+
+## beat: wait for beat n. needs var bpm=120, offset=0
+def beat(n)
+  wait until timer >= $offset + :n * 60 / $bpm
+
+## 진행: progress 0..1 of [a,b]
+def 진행(a, b)
+  local u
+  ^u = (timer - :a) / (:b - :a)
+  if ^u < 0
+    ^u = 0
+  if ^u > 1
+    ^u = 1
+  return ^u

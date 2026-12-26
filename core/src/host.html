@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../renderer/resources/modal/app.css">
+<link rel="stylesheet" href="../../../node_modules/entry-js/dist/entry.css">
+<link rel="stylesheet" href="../../../node_modules/entry-tool/dist/entry-tool.css">
+<style>html,body{margin:0;height:100%}#workspace{width:100vw;height:100vh}</style>
+</head>
+<body>
+<div id="workspace"></div>
+<script src="../../../node_modules/lodash/lodash.min.js"></script>
+<script src="../../../node_modules/jquery/dist/jquery.min.js"></script>
+<script src="../../../node_modules/entry-tool/dist/entry-tool.js"></script>
+<script src="../../renderer/resources/vendor/jquery-ui.min.js"></script>
+<script src="../../renderer/resources/vendor/socket.io.min.js"></script>
+<script src="../../renderer/resources/vendor/preloadjs-0.6.0.min.js"></script>
+<script src="../../renderer/resources/vendor/easeljs-0.8.0.min.js"></script>
+<script src="../../renderer/resources/vendor/soundjs-0.6.0.combined.js"></script>
+<script src="../../renderer/resources/vendor/flashaudioplugin-0.6.0.combined.js"></script>
+<script src="../../renderer/resources/vendor/velocity.min.js"></script>
+<script src="../../renderer/resources/vendor/codemirror/lib/codemirror.js"></script>
+<script src="../../renderer/resources/vendor/codemirror/addon/hint/show-hint.js"></script>
+<script src="../../renderer/resources/vendor/codemirror/addon/lint/lint.js"></script>
+<script src="../../renderer/resources/vendor/codemirror/addon/selection/active-line.js"></script>
+<script src="../../renderer/resources/vendor/codemirror/mode/python/python.js"></script>
+<script src="../../renderer/resources/vendor/fuzzy.js"></script>
+<script src="../../../node_modules/entry-js/extern/util/filbert.js"></script>
+<script src="../../../node_modules/entry-js/extern/util/CanvasInput.js"></script>
+<script src="../../../node_modules/entry-js/extern/util/ndgmr.Collision.js"></script>
+<script src="../../../node_modules/entry-js/extern/util/handle.js"></script>
+<script src="../../../node_modules/entry-js/extern/util/bignumber.min.js"></script>
+<script src="../../renderer/resources/vendor/react18/react.production.min.js"></script>
+<script src="../../renderer/resources/vendor/react18/react-dom.production.min.js"></script>
+<script src="../../../node_modules/entry-js/extern/lang/ko.js"></script>
+<script src="../../../node_modules/entry-js/extern/util/static.js"></script>
+<script src="../../renderer/resources/vendor/sound-editor.js"></script>
+<script src="../../../node_modules/@entrylabs/legacy-video/dist/index.js"></script>
+<script src="../../../node_modules/entry-js/dist/entry.js"></script>
+<script src="sheet.js"></script>
+<script src="../../renderer/resources/paint/static/js/entry-paint.js"></script>
+<script>
+window.onerror = (m, s, l) => { window.__error = window.__error || `${m} @${s}:${l}`; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let ticks = 0;
+const kw = {
+    async load() {
+        const project = await (await fetch('/project.json')).json();
+        Entry.clearProject();
+        Entry.loadProject(project);
+        await document.fonts.ready;
+        // pictures and sounds load asynchronously; wait until the loader's queue is empty (at most 3 s)
+        await sleep(150);
+        for (let i = 0; i < 60 && !(Entry.Loader.queueCount === 0 && Entry.Loader.isLoaded()); i++) await sleep(50);
+        const got = Entry.container.getAllObjects().length;
+        if (got !== project.objects.length) throw new Error(`objects loaded ${got}/${project.objects.length}`);
+    },
+    /** editor's own "tidy code" for the given objects and functions (ids) */
+    async align(objectIds, functionIds) {
+        const out = { objects: {}, functions: {} };
+        const ws = Entry.getMainWS();
+        for (const id of objectIds) {
+            const object = Entry.container.getObject(id);
+            Entry.scene.selectScene(object.scene);
+            Entry.container.selectObject(id);
+            await sleep(0);
+            ws.board.alignThreads(true);
+            await sleep(0);
+            out.objects[id] = object.script.getThreads().map((t) => { const b = t.getFirstBlock(); return [b.x, b.y]; });
+        }
+        return out;
+    },
+    /** size of every top-level thread of an object as drawn on the board */
+    async boxes(id) {
+        const object = Entry.container.getObject(id);
+        Entry.scene.selectScene(object.scene);
+        Entry.container.selectObject(id);
+        await sleep(50);
+        return object.script.getThreads().map((t) => {
+            const block = t.getFirstBlock();
+            const r = block.view.svgGroup.getBBox();
+            return { x: block.x, y: block.y, dx: r.x, dy: r.y, w: r.width, h: r.height };
+        });
+    },
+    /** png copy of a picture; 96px wide by default, like the editor's thumbnail */
+    async raster(url, width) {
+        const img = new Image();
+        img.src = url;
+        try {
+            await img.decode();
+        } catch {
+            return null;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width || img.naturalWidth;
+        canvas.height = Math.max(1, Math.round((canvas.width * img.naturalHeight) / img.naturalWidth));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/png');
+    },
+    exportProject() {
+        return JSON.stringify(Entry.exportProject());
+    },
+    start() {
+        const update = Entry.engine.update;
+        if (!update.counted) {
+            Entry.engine.update = Object.assign(() => { ticks++; update(); window.kwTick?.(); }, { counted: true });
+            // the interval holds the old function reference; restart it
+            Entry.engine.stop();
+            Entry.engine.start();
+        }
+        ticks = 0;
+        // a run starts from the selected scene, and measuring blocks moves the selection
+        Entry.scene.selectScene(Entry.scene.getScenes()[0]);
+        Entry.engine.toggleRun();
+    },
+    async stop() {
+        await Entry.engine.toggleStop();
+    },
+    set(name, value, index) {
+        if (index) { const list = Entry.variableContainer.lists_.find((v) => v.getName() === name); if (list) list.getArray()[index - 1].data = value; return; }
+        Entry.variableContainer.variables_.find((v) => v.getName() === name)?.setValue(value);
+    },
+    state(names, full) {
+        const vars = {};
+        for (const v of [...Entry.variableContainer.variables_, ...Entry.variableContainer.lists_]) {
+            const name = v.getName();
+            if (names && !names.includes(name)) continue;
+            if (full && v.object_) continue;
+            if (v.type === 'list') vars[name] = v.getArray().map((x) => x.data);
+            else if (v.type === 'variable' || v.type === 'slide') vars[name] = v.getValue();
+        }
+        const round = (n) => Math.round(n * 10) / 10;
+        const objects = Entry.container.getCurrentObjects().map((o) => {
+            const e = o.entity;
+            const row = { name: o.name, x: round(e.getX()), y: round(e.getY()), size: round(e.getSize()), visible: e.getVisible() };
+            if (o.objectType === 'textBox') row.text = e.getText();
+            else row.picture = o.entity.picture?.name;
+            if (o.clonedEntities.length) {
+                row.clones = o.clonedEntities.length;
+                const shown = o.clonedEntities.filter((c) => c.getVisible());
+                row.cloneInfo = `visible ${shown.length}: ${shown.slice(0, 5).map((c) => `(${round(c.getX())},${round(c.getY())})`).join(' ')}`;
+            }
+            if (full) {
+                Object.assign(row, { w: round(e.getWidth() * Math.abs(e.getScaleX())), h: round(e.getHeight() * Math.abs(e.getScaleY())), rot: round(e.getRotation()), dir: round(e.getDirection()), all: o.clonedEntities.map((c) => ({ x: round(c.getX()), y: round(c.getY()), visible: c.getVisible() })), vars: {} });
+                for (const v of [...Entry.variableContainer.variables_, ...Entry.variableContainer.lists_]) if (v.object_ === o.id) row.vars[v.getName()] = v.type === 'list' ? v.getArray().map((x) => x.data) : v.getValue();
+            }
+            return row;
+        });
+        return {
+            ticks, running: Entry.engine.isState('run'), timer: round(Entry.engine.projectTimer.getValue()),
+            scene: Entry.scene.selectedScene.name, vars, objects,
+        };
+    },
+    sheet(shots, crop) {
+        return kwSheet(shots, crop);
+    },
+    pointer(type, x, y) {
+        const canvas = document.querySelector('#entryCanvas');
+        const r = canvas.getBoundingClientRect();
+        const cx = r.x + ((x + 240) / 480) * r.width;
+        const cy = r.y + ((135 - y) / 270) * r.height;
+        const fire = (target, name) => target.dispatchEvent(new MouseEvent(name, {
+            clientX: cx, clientY: cy, screenX: cx, screenY: cy, button: 0, buttons: this.held ? 1 : 0, bubbles: true, cancelable: true, view: window,
+        }));
+        if (type === 'down') { fire(canvas, 'mousemove'); this.held = true; fire(canvas, 'mousedown'); }
+        else if (type === 'up') { this.held = false; fire(canvas, 'mouseup'); fire(window, 'mouseup'); }
+        else { fire(canvas, 'mousemove'); fire(window, 'mousemove'); }
+    },
+    key(type, code, name) {
+        document.dispatchEvent(new KeyboardEvent(type === 'down' ? 'keydown' : 'keyup', { keyCode: code, which: code, code: name, key: name, bubbles: true, cancelable: true }));
+    },
+    stageRect() {
+        const r = document.querySelector('#entryCanvas').getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+    },
+};
+try {
+    Entry.creationChangedEvent = new Entry.Event(window);
+    Entry.init(document.getElementById('workspace'), {
+        type: 'workspace', libDir: '../../../node_modules', defaultDir: '../../renderer/resources',
+        entryDir: '/entry-js', textCodingEnable: true, dataTableEnable: true, backpackDisable: true,
+        fonts: EntryStatic.fonts, paintMode: 'entry-paint',
+    });
+    Entry.loadProject();
+    window.__ready = true;
+} catch (e) { window.__error = e.stack; }
+</script>
+</body>
+</html>

@@ -1,0 +1,437 @@
+# mesh3d: draws a 3D mesh (rotation, perspective, back-face culling, depth order, light and highlight).
+# You write the scene, look and controls. Model: `mesh KIND DIR --name model [--color #hex]`, more parts `--add --at x,y,z`.
+#   include lib/mesh3d.kw                  # declares the model_* lists from data/
+#   in an object's `on run`: &m3_setup()  then forever: change the variables, &m3_draw()
+# Variables: $m3_yaw $m3_pitch (degrees) $m3_dist $m3_focal (camera) $m3_x $m3_y (screen position)
+#   $m3_lx $m3_ly $m3_lz (unit vector toward the light, -z = toward the viewer; call &m3_light() after changing)
+#   $m3_ambient (0..1) $m3_shine (highlight strength, 0 = matte)
+# &m3_drag(degrees_per_pixel, pitch_limit) turns the model with the mouse, if you want that.
+# Several things that move on their own (instead of &m3_draw; `mesh` prints each part's face range):
+#   set $m3_R to the radius of your whole scene once, after &m3_setup(). Camera looks at $m3_tx $m3_ty $m3_tz.
+#   each frame: pen_clear  &m3_begin()  &m3_add(first_face, last_face, x, y, z, turn)  ...  &m3_flush()
+#   all adds share one depth order; &m3_flush() ends a layer (flush the ground first, then the things on it)
+#   &m3_pose(first, last, x, y, z, turn, pitch, roll) = m3_add that can also tip a part about its own origin (limbs, lids, wheels)
+
+var m3_yaw = 0
+var m3_pitch = 0
+var m3_dist = 300
+var m3_focal = 300
+var m3_x = 0
+var m3_y = 0
+var m3_lx = -0.4
+var m3_ly = 0.6
+var m3_lz = -0.69
+var m3_ambient = 0.3
+var m3_shine = 90
+var m3_hx = 0
+var m3_hy = 0
+var m3_hz = 0
+var m3_R = 1
+var m3_nb = 64
+var m3_grab = 0
+var m3_px = 0
+var m3_py = 0
+var m3_i = 0
+var m3_vx = 0
+var m3_vz = 0
+var m3_cy = 0
+var m3_sy = 0
+var m3_cp = 0
+var m3_sp = 0
+var m3_f = 0
+var m3_a = 0
+var m3_b = 0
+var m3_d = 0
+var m3_lit = 0
+var m3_hi = 0
+var m3_k = 0
+var m3_cr = 0
+var m3_cg = 0
+var m3_cb = 0
+var m3_nx = 0
+var m3_ny = 0
+var m3_nz = 0
+var m3_nz0 = 0
+var m3_tx = 0
+var m3_ty = 0
+var m3_tz = 0
+var m3_n = 0
+var m3_q = 0
+var m3_end = 0
+var m3_ic = 1
+var m3_is = 0
+var m3_ix = 0
+var m3_iy = 0
+var m3_iz = 0
+var m3_ex = 0
+var m3_ey = 0
+var m3_ez = 0
+var m3_r11 = 1
+var m3_r12 = 0
+var m3_r13 = 0
+var m3_r21 = 0
+var m3_r22 = 1
+var m3_r23 = 0
+var m3_r31 = 0
+var m3_r32 = 0
+var m3_r33 = 1
+list m3_qx = []
+list m3_qy = []
+list m3_qc = []
+list m3_qn = []
+list model_vx = file "data/model_vx.txt"
+list model_vy = file "data/model_vy.txt"
+list model_vz = file "data/model_vz.txt"
+list model_f1 = file "data/model_f1.txt"
+list model_f2 = file "data/model_f2.txt"
+list model_f3 = file "data/model_f3.txt"
+list model_f4 = file "data/model_f4.txt"
+list model_nx = file "data/model_nx.txt"
+list model_ny = file "data/model_ny.txt"
+list model_nz = file "data/model_nz.txt"
+list model_cr = file "data/model_cr.txt"
+list model_cg = file "data/model_cg.txt"
+list model_cb = file "data/model_cb.txt"
+list m3_rx = []
+list m3_ry = []
+list m3_rz = []
+list m3_scx = []
+list m3_scy = []
+list m3_shade = []
+list m3_head = []
+list m3_nxt = []
+
+def m3_setup()
+  $m3_i = 1
+  repeat len(@model_vx)
+    @m3_rx add 0
+    @m3_ry add 0
+    @m3_rz add 0
+    @m3_scx add 0
+    @m3_scy add 0
+    $m3_d = sqrt(@model_vx[$m3_i] * @model_vx[$m3_i] + @model_vy[$m3_i] * @model_vy[$m3_i] + @model_vz[$m3_i] * @model_vz[$m3_i])
+    if $m3_d > $m3_R
+      $m3_R = $m3_d
+    $m3_i += 1
+    nodelay
+  repeat len(@model_f1)
+    @m3_shade add 0
+    @m3_nxt add 0
+    nodelay
+  repeat $m3_nb
+    @m3_head add 0
+    nodelay
+  &m3_light()
+
+# the highlight direction: halfway between the light and the eye
+def m3_light()
+  $m3_d = sqrt($m3_lx * $m3_lx + $m3_ly * $m3_ly + ($m3_lz - 1) * ($m3_lz - 1)) + 0.0001
+  $m3_hx = $m3_lx / $m3_d
+  $m3_hy = $m3_ly / $m3_d
+  $m3_hz = ($m3_lz - 1) / $m3_d
+
+def m3_drag(speed, limit)
+  if mouse.down
+    if $m3_grab == 1
+      $m3_yaw -= (mouse.x - $m3_px) * :speed
+      $m3_pitch += (mouse.y - $m3_py) * :speed
+      if $m3_pitch > :limit
+        $m3_pitch = :limit
+      if $m3_pitch < 0 - :limit
+        $m3_pitch = 0 - :limit
+    $m3_px = mouse.x
+    $m3_py = mouse.y
+    $m3_grab = 1
+  else
+    $m3_grab = 0
+
+# filled quad (a triangle repeats a corner); each corner is pushed out about half a pixel so no seam shows.
+# No outline: a stroke around a face seen edge-on shoots spikes out of its sharp corners.
+def m3_quad(x1, y1, x2, y2, x3, y3, x4, y4)
+  local mx
+  local my
+  ^mx = (:x1 + :x2 + :x3 + :x4) / 4
+  ^my = (:y1 + :y2 + :y3 + :y4) / 4
+  goto &m3_out(:x1, ^mx), &m3_out(:y1, ^my)
+  start_fill
+  goto &m3_out(:x2, ^mx), &m3_out(:y2, ^my)
+  goto &m3_out(:x3, ^mx), &m3_out(:y3, ^my)
+  goto &m3_out(:x4, ^mx), &m3_out(:y4, ^my)
+  stop_fill
+
+def m3_out(v, middle)
+  local r
+  ^r = :v
+  if :v > :middle
+    ^r = :v + 0.6
+  if :v < :middle
+    ^r = :v - 0.6
+  return ^r
+
+def m3_draw()
+  pen_clear
+  $m3_cy = cos($m3_yaw)
+  $m3_sy = sin($m3_yaw)
+  $m3_cp = cos($m3_pitch)
+  $m3_sp = sin($m3_pitch)
+  # vertices: yaw about y, pitch about x, away from the camera, project
+  $m3_i = 1
+  repeat len(@model_vx)
+    $m3_vx = @model_vx[$m3_i] * $m3_cy + @model_vz[$m3_i] * $m3_sy
+    $m3_vz = @model_vz[$m3_i] * $m3_cy - @model_vx[$m3_i] * $m3_sy
+    @m3_rx[$m3_i] = $m3_vx
+    @m3_ry[$m3_i] = @model_vy[$m3_i] * $m3_cp - $m3_vz * $m3_sp
+    @m3_rz[$m3_i] = @model_vy[$m3_i] * $m3_sp + $m3_vz * $m3_cp + $m3_dist
+    @m3_scx[$m3_i] = $m3_x + $m3_vx * $m3_focal / @m3_rz[$m3_i]
+    @m3_scy[$m3_i] = $m3_y + @m3_ry[$m3_i] * $m3_focal / @m3_rz[$m3_i]
+    $m3_i += 1
+    nodelay
+  $m3_i = 1
+  repeat $m3_nb
+    @m3_head[$m3_i] = 0
+    $m3_i += 1
+    nodelay
+  # faces: cull, shade, put into a depth bucket (far = high number)
+  $m3_f = 1
+  repeat len(@model_f1)
+    $m3_nx = @model_nx[$m3_f] * $m3_cy + @model_nz[$m3_f] * $m3_sy
+    $m3_nz0 = @model_nz[$m3_f] * $m3_cy - @model_nx[$m3_f] * $m3_sy
+    $m3_ny = @model_ny[$m3_f] * $m3_cp - $m3_nz0 * $m3_sp
+    $m3_nz = @model_ny[$m3_f] * $m3_sp + $m3_nz0 * $m3_cp
+    $m3_a = @model_f1[$m3_f]
+    if $m3_nx * @m3_rx[$m3_a] + $m3_ny * @m3_ry[$m3_a] + $m3_nz * @m3_rz[$m3_a] < 0
+      $m3_lit = $m3_nx * $m3_lx + $m3_ny * $m3_ly + $m3_nz * $m3_lz
+      if $m3_lit < 0
+        $m3_lit = 0
+      $m3_hi = $m3_nx * $m3_hx + $m3_ny * $m3_hy + $m3_nz * $m3_hz
+      if $m3_hi < 0
+        $m3_hi = 0
+      $m3_hi = $m3_hi * $m3_hi * $m3_hi * $m3_hi
+      $m3_hi = $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_shine
+      $m3_k = $m3_ambient + (1 - $m3_ambient) * $m3_lit
+      $m3_cr = @model_cr[$m3_f] * $m3_k + $m3_hi
+      $m3_cg = @model_cg[$m3_f] * $m3_k + $m3_hi
+      $m3_cb = @model_cb[$m3_f] * $m3_k + $m3_hi
+      if $m3_cr > 255
+        $m3_cr = 255
+      if $m3_cg > 255
+        $m3_cg = 255
+      if $m3_cb > 255
+        $m3_cb = 255
+      @m3_shade[$m3_f] = hex(floor($m3_cr), floor($m3_cg), floor($m3_cb))
+      # sorted by the farthest corner: a big face then goes before the small parts that stand on it
+      $m3_d = @m3_rz[$m3_a]
+      if @m3_rz[@model_f2[$m3_f]] > $m3_d
+        $m3_d = @m3_rz[@model_f2[$m3_f]]
+      if @m3_rz[@model_f3[$m3_f]] > $m3_d
+        $m3_d = @m3_rz[@model_f3[$m3_f]]
+      if @m3_rz[@model_f4[$m3_f]] > $m3_d
+        $m3_d = @m3_rz[@model_f4[$m3_f]]
+      $m3_b = floor(($m3_d - ($m3_dist - $m3_R)) / (2 * $m3_R) * $m3_nb) + 1
+      if $m3_b < 1
+        $m3_b = 1
+      if $m3_b > $m3_nb
+        $m3_b = $m3_nb
+      @m3_nxt[$m3_f] = @m3_head[$m3_b]
+      @m3_head[$m3_b] = $m3_f
+    $m3_f += 1
+    nodelay
+  # draw far to near
+  $m3_b = $m3_nb
+  repeat $m3_nb
+    $m3_f = @m3_head[$m3_b]
+    while $m3_f != 0
+      fill_color(@m3_shade[$m3_f])
+      &m3_quad(@m3_scx[@model_f1[$m3_f]], @m3_scy[@model_f1[$m3_f]], @m3_scx[@model_f2[$m3_f]], @m3_scy[@model_f2[$m3_f]], @m3_scx[@model_f3[$m3_f]], @m3_scy[@model_f3[$m3_f]], @m3_scx[@model_f4[$m3_f]], @m3_scy[@model_f4[$m3_f]])
+      $m3_f = @m3_nxt[$m3_f]
+      nodelay
+    $m3_b -= 1
+    nodelay
+
+def m3_begin()
+  $m3_cy = cos($m3_yaw)
+  $m3_sy = sin($m3_yaw)
+  $m3_cp = cos($m3_pitch)
+  $m3_sp = sin($m3_pitch)
+  $m3_n = 0
+  $m3_i = 1
+  repeat $m3_nb
+    @m3_head[$m3_i] = 0
+    $m3_i += 1
+    nodelay
+
+# one corner of the face being added: instance turn and place, then the camera. Writes screen slot :slot
+def m3_corner(slot, v)
+  local x
+  local y
+  local z
+  local c
+  ^x = @model_vx[:v] * $m3_ic + @model_vz[:v] * $m3_is + $m3_ix
+  ^y = @model_vy[:v] + $m3_iy
+  ^z = @model_vz[:v] * $m3_ic - @model_vx[:v] * $m3_is + $m3_iz
+  ^c = ^z * $m3_cy - ^x * $m3_sy
+  $m3_ex = ^x * $m3_cy + ^z * $m3_sy
+  $m3_ey = ^y * $m3_cp - ^c * $m3_sp
+  $m3_ez = ^y * $m3_sp + ^c * $m3_cp + $m3_dist
+  if $m3_ez > $m3_d
+    $m3_d = $m3_ez
+  if $m3_ez < 1
+    $m3_k = 0
+    $m3_ez = 1
+  @m3_qx[:slot] = $m3_x + $m3_ex * $m3_focal / $m3_ez
+  @m3_qy[:slot] = $m3_y + $m3_ey * $m3_focal / $m3_ez
+
+# light the face just added (all four corners in front) and put it into its depth bucket
+def m3_shade_face()
+  if $m3_k == 1
+    $m3_lit = $m3_nx * $m3_lx + $m3_ny * $m3_ly + $m3_nz * $m3_lz
+    if $m3_lit < 0
+      $m3_lit = 0
+    $m3_hi = $m3_nx * $m3_hx + $m3_ny * $m3_hy + $m3_nz * $m3_hz
+    if $m3_hi < 0
+      $m3_hi = 0
+    $m3_hi = $m3_hi * $m3_hi * $m3_hi * $m3_hi
+    $m3_hi = $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_hi * $m3_shine
+    $m3_k = $m3_ambient + (1 - $m3_ambient) * $m3_lit
+    $m3_cr = @model_cr[$m3_f] * $m3_k + $m3_hi
+    $m3_cg = @model_cg[$m3_f] * $m3_k + $m3_hi
+    $m3_cb = @model_cb[$m3_f] * $m3_k + $m3_hi
+    if $m3_cr > 255
+      $m3_cr = 255
+    if $m3_cg > 255
+      $m3_cg = 255
+    if $m3_cb > 255
+      $m3_cb = 255
+    $m3_n += 1
+    @m3_qc[$m3_n] = hex(floor($m3_cr), floor($m3_cg), floor($m3_cb))
+    $m3_b = floor(($m3_d - ($m3_dist - $m3_R)) / (2 * $m3_R) * $m3_nb) + 1
+    if $m3_b < 1
+      $m3_b = 1
+    if $m3_b > $m3_nb
+      $m3_b = $m3_nb
+    @m3_qn[$m3_n] = @m3_head[$m3_b]
+    @m3_head[$m3_b] = $m3_n
+
+# faces first..last of the model lists, placed at x y z (world, y up) and turned about y by `turn` degrees
+def m3_add(first, last, x, y, z, turn)
+  $m3_ic = cos(:turn)
+  $m3_is = sin(:turn)
+  # world position relative to the camera target
+  $m3_ix = :x - $m3_tx
+  $m3_iy = :y - $m3_ty
+  $m3_iz = :z - $m3_tz
+  $m3_f = :first
+  $m3_end = :last
+  while $m3_f <= $m3_end
+    # the normal: instance turn, then the camera
+    $m3_a = @model_nx[$m3_f] * $m3_ic + @model_nz[$m3_f] * $m3_is
+    $m3_b = @model_nz[$m3_f] * $m3_ic - @model_nx[$m3_f] * $m3_is
+    $m3_nx = $m3_a * $m3_cy + $m3_b * $m3_sy
+    $m3_nz0 = $m3_b * $m3_cy - $m3_a * $m3_sy
+    $m3_ny = @model_ny[$m3_f] * $m3_cp - $m3_nz0 * $m3_sp
+    $m3_nz = @model_ny[$m3_f] * $m3_sp + $m3_nz0 * $m3_cp
+    $m3_q = $m3_n * 4
+    while len(@m3_qx) < $m3_q + 4
+      @m3_qx add 0
+      @m3_qy add 0
+      nodelay
+    while len(@m3_qc) < $m3_n + 1
+      @m3_qc add 0
+      @m3_qn add 0
+      nodelay
+    $m3_d = 0
+    $m3_k = 1
+    &m3_corner($m3_q + 1, @model_f1[$m3_f])
+    # first corner seen from the camera: facing away = skip
+    $m3_lit = $m3_nx * $m3_ex + $m3_ny * $m3_ey + $m3_nz * $m3_ez
+    if $m3_lit < 0 and $m3_k == 1
+      &m3_corner($m3_q + 2, @model_f2[$m3_f])
+      &m3_corner($m3_q + 3, @model_f3[$m3_f])
+      &m3_corner($m3_q + 4, @model_f4[$m3_f])
+      &m3_shade_face()
+    $m3_f += 1
+    nodelay
+
+# one corner of a tipped part: the full turn (m3_r..), place, then the camera
+def m3_corner_r(slot, v)
+  local x
+  local y
+  local z
+  local c
+  ^x = @model_vx[:v] * $m3_r11 + @model_vy[:v] * $m3_r12 + @model_vz[:v] * $m3_r13 + $m3_ix
+  ^y = @model_vx[:v] * $m3_r21 + @model_vy[:v] * $m3_r22 + @model_vz[:v] * $m3_r23 + $m3_iy
+  ^z = @model_vx[:v] * $m3_r31 + @model_vy[:v] * $m3_r32 + @model_vz[:v] * $m3_r33 + $m3_iz
+  ^c = ^z * $m3_cy - ^x * $m3_sy
+  $m3_ex = ^x * $m3_cy + ^z * $m3_sy
+  $m3_ey = ^y * $m3_cp - ^c * $m3_sp
+  $m3_ez = ^y * $m3_sp + ^c * $m3_cp + $m3_dist
+  if $m3_ez > $m3_d
+    $m3_d = $m3_ez
+  if $m3_ez < 1
+    $m3_k = 0
+    $m3_ez = 1
+  @m3_qx[:slot] = $m3_x + $m3_ex * $m3_focal / $m3_ez
+  @m3_qy[:slot] = $m3_y + $m3_ey * $m3_focal / $m3_ez
+
+# as m3_add, with the part first rolled (about z) and pitched (about x) around its own origin, then turned about y
+def m3_pose(first, last, x, y, z, turn, pitch, roll)
+  local x1
+  local z1
+  $m3_r11 = cos(:turn) * cos(:roll) + sin(:turn) * sin(:pitch) * sin(:roll)
+  $m3_r12 = sin(:turn) * sin(:pitch) * cos(:roll) - cos(:turn) * sin(:roll)
+  $m3_r13 = sin(:turn) * cos(:pitch)
+  $m3_r21 = cos(:pitch) * sin(:roll)
+  $m3_r22 = cos(:pitch) * cos(:roll)
+  $m3_r23 = 0 - sin(:pitch)
+  $m3_r31 = cos(:turn) * sin(:pitch) * sin(:roll) - sin(:turn) * cos(:roll)
+  $m3_r32 = sin(:turn) * sin(:roll) + cos(:turn) * sin(:pitch) * cos(:roll)
+  $m3_r33 = cos(:turn) * cos(:pitch)
+  $m3_ix = :x - $m3_tx
+  $m3_iy = :y - $m3_ty
+  $m3_iz = :z - $m3_tz
+  $m3_f = :first
+  $m3_end = :last
+  while $m3_f <= $m3_end
+    ^x1 = @model_nx[$m3_f] * $m3_r11 + @model_ny[$m3_f] * $m3_r12 + @model_nz[$m3_f] * $m3_r13
+    ^z1 = @model_nx[$m3_f] * $m3_r31 + @model_ny[$m3_f] * $m3_r32 + @model_nz[$m3_f] * $m3_r33
+    $m3_a = @model_nx[$m3_f] * $m3_r21 + @model_ny[$m3_f] * $m3_r22 + @model_nz[$m3_f] * $m3_r23
+    $m3_nx = ^x1 * $m3_cy + ^z1 * $m3_sy
+    $m3_nz0 = ^z1 * $m3_cy - ^x1 * $m3_sy
+    $m3_ny = $m3_a * $m3_cp - $m3_nz0 * $m3_sp
+    $m3_nz = $m3_a * $m3_sp + $m3_nz0 * $m3_cp
+    $m3_q = $m3_n * 4
+    while len(@m3_qx) < $m3_q + 4
+      @m3_qx add 0
+      @m3_qy add 0
+      nodelay
+    while len(@m3_qc) < $m3_n + 1
+      @m3_qc add 0
+      @m3_qn add 0
+      nodelay
+    $m3_d = 0
+    $m3_k = 1
+    &m3_corner_r($m3_q + 1, @model_f1[$m3_f])
+    $m3_lit = $m3_nx * $m3_ex + $m3_ny * $m3_ey + $m3_nz * $m3_ez
+    if $m3_lit < 0 and $m3_k == 1
+      &m3_corner_r($m3_q + 2, @model_f2[$m3_f])
+      &m3_corner_r($m3_q + 3, @model_f3[$m3_f])
+      &m3_corner_r($m3_q + 4, @model_f4[$m3_f])
+      &m3_shade_face()
+    $m3_f += 1
+    nodelay
+
+# draw what was added, far to near, and start a new layer
+def m3_flush()
+  $m3_b = $m3_nb
+  repeat $m3_nb
+    $m3_f = @m3_head[$m3_b]
+    while $m3_f != 0
+      $m3_q = ($m3_f - 1) * 4
+      fill_color(@m3_qc[$m3_f])
+      &m3_quad(@m3_qx[$m3_q + 1], @m3_qy[$m3_q + 1], @m3_qx[$m3_q + 2], @m3_qy[$m3_q + 2], @m3_qx[$m3_q + 3], @m3_qy[$m3_q + 3], @m3_qx[$m3_q + 4], @m3_qy[$m3_q + 4])
+      $m3_f = @m3_qn[$m3_f]
+      nodelay
+    @m3_head[$m3_b] = 0
+    $m3_b -= 1
+    nodelay
+  $m3_n = 0

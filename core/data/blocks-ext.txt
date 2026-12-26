@@ -1,0 +1,133 @@
+# type|short|description. Not executed offline unless noted: descriptions follow the block definitions.
+# Groups whose behaviour is shared are written as `prefix_*` and match every type with that prefix.
+## analysis (tables must exist in the work; rows 1-based)
+append_row_to_table|table_append|(table,ROW|COL) add an empty row/column at end
+insert_row_to_table|table_insert|(table,n,ROW|COL)
+delete_row_from_table|table_delete|(table,n,ROW|COL)
+set_value_from_table|table_set|(table,row,column name,v)
+save_current_table|table_save|(table) keep current contents beyond stop
+get_table_count|table_count|(table,ROW|COL)
+get_value_from_table|table_get|(table,row,column name)
+get_value_from_last_row|table_get_last|(table,column name)
+calc_values_from_table|table_calc|(table,column,SUM|MAX|MIN|AVG|STDEV)
+open_table|table_show|(table) open table window
+open_table_wait|table_show_for|(table,sec)
+open_table_chart|chart_show|(table,chart index)
+close_table_chart|chart_close|
+get_coefficient|table_corr|(table,column,column) correlation
+set_value_from_cell|cell_set|(table,"A1",v)
+get_value_from_cell|cell_get|(table,"A1")
+get_value_v_lookup|table_lookup|(table,column,value,result column) first match
+## expansion (online data; enabled automatically when used; empty offline)
+check_city_weather||(day,province,city,kind) boolean
+check_city_finedust||(province,city,grade) boolean
+get_city_weather_data||(day,province,city,item)
+get_current_city_weather_data||(province,city,item)
+get_today_city_temperature||(province,city,hour)
+check_weather||(day,province,kind) boolean
+check_finedust||(province,grade) boolean
+get_weather_data||(day,province,item)
+get_current_weather_data||(province,item)
+get_today_temperature||(province,hour)
+get_cur_weather||(location) current weather text
+get_cur_wind||(location) wind direction
+get_cur_weather_data||(location,item)
+check_cur_weather||(location,kind) boolean
+check_cur_finddust||(location,grade) boolean
+get_day_weather||(day,location)
+get_day_weather_data||(day,location,item)
+check_day_weather||(day,location,kind) boolean
+get_time_weather||(location,hour)
+get_time_weather_data||(location,hour,item)
+check_time_weather||(location,hour,kind) boolean
+count_festival|festival_count|(province,month)
+get_festival_info|festival_info|(province,month,n,title|area|start_date)
+count_disaster_guideline||(code,item) natural-disaster guideline count
+get_disaster_guideline||(code,item,n)
+count_social_disaster_guideline||(code,item)
+get_social_disaster_guideline||(code,item,n)
+count_safety_accident_guideline||(code,item)
+get_safety_accident_guideline||(code,item,n)
+count_disaster_alert||(all|info|exigency)
+get_disaster_alert||(kind,n,MSG_CN|RCPTN_RGN_NM|EMRG_STEP_NM)
+check_disaster_alert||(kind) boolean
+## ai_utilize: sound, tts, translate (need mic/network)
+check_microphone|mic_on|boolean mic connected
+get_microphone_volume|mic_level|
+speech_to_text_convert|listen|(Kor|Eng|Jpn) record until silence
+timed_speech_to_text_convert|listen_for|(sec,lang)
+set_visible_speech_to_text|heard_box|(SHOW|HIDE)
+speech_to_text_get_value|heard|recognized text
+read_text|speak|(text) text-to-speech, no wait
+read_text_wait_with_block|speak_wait|(text)
+set_tts_property|voice|(speaker,speed,pitch)
+get_translated_string|translate|(from,v,to)
+check_language|language_of|(v)
+## ai_utilize: video, hands, pose, face, objects (need camera)
+video_*||legacy webcam blocks: draw, flip, opacity, model on/off, counts, face/body coordinates, motion
+check_connected_camera|cam_on|boolean
+media_pipe_*||camera screen: show, switch, flip, opacity, motion value
+when_hand_detection||event: hand found
+hand_detection||(start|stop)
+draw_detected_hand||(show|hide)
+check_detected_hand||boolean
+count_detected_hand||number of hands
+locate_to_hand||(hand 0|1,finger,joint) move this object there
+locate_time_to_hand||(sec,hand,finger,joint)
+axis_detected_hand||(hand,finger,joint,x|y)
+is_which_hand||(hand,Left|Right)
+get_which_hand||(hand)
+is_which_gesture||(hand,gesture)
+get_which_gesture||(hand)
+when_pose_landmarker||event: person found
+pose_landmarker||(start|stop)
+draw_detected_pose||(show|hide)
+check_detected_pose||boolean
+count_detected_pose||
+locate_to_pose||(person,part)
+locate_time_to_pose||(sec,person,part)
+axis_detected_pose||(person,part,x|y)
+when_face_landmarker||event: face found
+face_landmarker||(start|stop)
+draw_detected_face||(show|hide)
+check_detected_face||boolean
+count_detected_face||
+locate_to_face||(face,landmark)
+locate_time_to_face||(sec,face,landmark)
+check_detected_gender||(face,female|male)
+check_compare_age||(face,compare,v)
+check_detected_emotion||(face,emotion)
+axis_detected_face||(face,landmark,x|y)
+get_detected_face_value||(face,gender|age|emotion)
+when_object_detector||event: object found
+object_detector||(start|stop)
+draw_detected_object||(show|hide)
+check_detected_object||boolean
+count_detected_object||
+is_detected_among_objects||(kind) boolean
+## ai_utilize: trained models (the model is trained in the editor; these only use it)
+insert_data_for_test||open classify input
+video_capture_for_image_test||(start|stop)
+insert_text_block_for_test||(v) classify text
+test_result||classification result
+accuracy_of_result||(class) confidence
+is_group||(class) boolean
+retrain_model||
+model_is_trained||boolean
+set_train_visible||(show|hide)
+set_train_chart||(open|close)
+get_result_info||(accuracy|f1|precision|recall)
+get_predict_*||speech/number classify with N inputs
+is_result_*||boolean: result is class
+set_number_learning_option_k||(k)
+get_number_learning_*||kNN prediction / neighbour info with N inputs
+is_number_learning_group_*||boolean: kNN class
+set_cluster_option_*||cluster settings
+get_cluster_*||cluster count, centroid, index for N inputs
+set_regression_option||(learningRate|epochs|validationRate,v)
+get_regression_*||regression prediction (N inputs), r squared
+set_logistic_regression_*||logistic settings
+get_logistic_regression_*||class probability with N inputs
+set_decisiontree_*||tree settings / view
+set_svm_option||(C,v)
+set_kernel_*||SVM kernel

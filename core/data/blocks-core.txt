@@ -1,0 +1,188 @@
+# type|short|description. short: a name usable as type, or "=syntax" (write it that way), or empty (type name only)
+## start
+when_run_button_click|=on run|run button
+when_some_key_pressed|=on key K|key press, once per press
+mouse_clicked|=on click|mouse down anywhere
+mouse_click_cancled|=on unclick|mouse up anywhere
+when_object_click|=on object click|this object pressed
+when_object_click_canceled|=on object unclick|released after pressing this object
+when_message_cast|=on signal "S"|signal received
+message_cast|=send "S"|broadcast, no wait
+message_cast_wait|=send_wait "S"|broadcast, wait until all receivers end
+when_scene_start|=on scene|scene entered via a scene block; never fires for the first scene at run
+start_scene|scene_go|("scene") switch scene; code of the old scene stops
+start_neighbor_scene|scene_step|(next|prev) switch to adjacent scene
+check_object_property|prop_is|("obj",0|1,x|y|size|rotation|direction|text,EQUAL|NOT_EQUAL|GREATER|LESS..,v) lecture-mode check
+check_block_execution|ran_check|lecture-mode: whether the body ran N times
+switch_scope|as_object|("obj") run following blocks as that object
+is_answer_submited|answer_wait|wait until an answer is submitted
+check_lecture_goal||lecture-mode only
+check_variable_by_name||("name") value of variable by name text
+show_prompt||lecture-mode only
+check_goal_success||lecture-mode only
+positive_number||lecture placeholder
+negative_number||lecture placeholder
+wildcard_string||lecture placeholder
+wildcard_boolean||lecture placeholder
+register_score||lecture-mode score
+messageAddButton||palette button, not usable
+## flow
+wait_second|=wait S|seconds (can be fractional); at least 1 tick
+repeat_basic|=repeat N|N fixed at start; floor of N; negative = error
+repeat_inf|=forever|1 tick per pass
+repeat_while_true|=while C / until C|checked each pass, 1 tick per pass
+stop_repeat|=break|leave innermost loop
+continue_repeat|=continue|next pass of innermost loop
+_if|=if C|run body if true
+if_else|=if C / else|
+wait_until_true|=wait until C|checked every tick
+stop_object|=stop all|this|thread|others|other_objects|all=every code; this=this entity (object or clone); thread=current stack; others=this object's other stacks
+restart_project|restart|stop and run again from start values
+when_clone_start|=on clone|runs on each new clone
+create_clone|=clone ["obj"]|copy with current state; new clone sits just behind original; max 360 per object
+delete_clone|=delete|delete this clone (no effect on original)
+remove_all_clones|unclone|delete all clones of this object
+## moving
+move_direction|forward|(n) move n along facing: rot+dir, 90 = right
+bounce_wall|bounce|reflect dir at stage edge when touching it
+move_x|=x += n|
+move_y|=y += n|up positive
+move_xy_time|glide_by|(sec,dx,dy) smooth relative move; blocks until done
+locate_x|=x = n|
+locate_y|=y = n|
+locate_xy|=goto x, y|draws if pen down
+locate_xy_time|glide|(sec,x,y) smooth absolute move; blocks until done
+locate|goto_obj|("obj"|mouse) jump to its position
+locate_object_time|glide_obj|(sec,"obj"|mouse)
+rotate_relative|=rot += deg|picture rotation, clockwise positive
+direction_relative|=dir += deg|movement direction only
+rotate_by_time|spin|(sec,deg) smooth rotate; blocks
+direction_relative_duration|turn_dir|(sec,deg) smooth direction change; blocks
+rotate_absolute|=rot = deg|0 = original upright
+direction_absolute|=dir = deg|0 up, 90 right (default)
+see_angle_object|face|("obj"|mouse) rotate so facing points at it
+move_to_angle|step_to|(deg,n) move n toward angle; 0 up, 90 right
+## looks
+show|=show|
+hide|=hide|hidden objects don't collide or get clicks
+dialog_time|say_for|(v,sec,speak|think) bubble then continue
+dialog|say|(v,speak|think) bubble, stays
+remove_dialog|unsay|remove speech bubble
+change_to_some_shape|shape|("name"|n) picture by name or 1-based number
+change_to_next_shape|shape_step|(next|prev) wraps around
+add_effect_amount|fx_add|(color|brightness|transparency,n)
+change_effect_amount|fx|(color|brightness|transparency,v) transparency 0..100; brightness -100..100; color cycles 100
+erase_all_effects|fx_clear|reset all effects
+change_scale_size|=size += n|
+set_scale_size|=size = n|average of width,height in px; min 1
+stretch_scale_size|stretch|(WIDTH|HEIGHT,n) grow one axis by n (size units)
+reset_scale_size|unsize|restore scale to original picture size
+flip_x|flip_v|mirror top-bottom
+flip_y|flip_h|mirror left-right
+change_object_index|layer|(FRONT|FORWARD|BACKWARD|BACK) draw order; prefer declaration order
+## brush
+brush_stamp|stamp|print current look on stage; erased by brush_erase_all
+start_drawing|pen_down|line follows movement
+stop_drawing|pen_up|lift pen
+start_fill|fill_start|path vertices = positions visited
+stop_fill|fill_end|close and fill
+set_color|pen_color|("#rrggbb")
+set_random_color|pen_random|random line color
+set_fill_color|fill_color|("#rrggbb")
+change_thickness|pen_width_add|(n)
+set_thickness|pen_width|(px)
+change_brush_transparency|pen_alpha_add|(n) 0..100
+set_brush_tranparency|pen_alpha|(0..100) 100 = invisible
+brush_erase_all|pen_clear|erase this object's lines, fills, stamps
+## text
+text_read|text_of|("textbox"|self) its text
+text_write|write|(v) replace textbox text
+text_append|append|(v) add at end
+text_prepend|prepend|(v) add at start
+text_change_effect|text_style|(strike|underLine|fontItalic|fontBold,on|off)
+text_change_font|text_font|("Nanum Gothic"..)
+text_change_font_color|text_color_set|("#rrggbb")
+text_change_bg_color|text_bg|("#rrggbb")
+text_flush|clear_text|empty the textbox
+## sound
+sound_something_with_block|play_sound|("name"|n) start, don't wait
+sound_something_second_with_block|play_sound_for|("name",sec) first sec seconds
+sound_from_to|play_sound_range|("name",from,to) seconds
+sound_something_wait_with_block|play_sound_wait|("name") wait until finished
+sound_something_second_wait_with_block|play_sound_for_wait|("name",sec)
+sound_from_to_and_wait|play_sound_range_wait|("name",from,to)
+sound_volume_change|volume_add|(n) percent
+sound_volume_set|volume|(percent)
+get_sound_speed|sound_rate|current playback speed multiplier
+sound_speed_change|sound_rate_add|(n)
+sound_speed_set|sound_rate_set|(x) clamped 0.5..2
+sound_silent_all|silence|(all|thisOnly|other_objects) stop sounds
+play_bgm|bgm|("name") looping background music
+stop_bgm|bgm_stop|stop background music
+get_sound_volume|volume_now|current volume %
+get_sound_duration|sound_length|("name") seconds
+## judgement
+is_clicked|=mouse.down|mouse button held
+is_object_clicked|=clicked|this object held
+is_press_some_key|=key K|key held (K: a..z 0..9 left right up down space enter shift..)
+reach_something|=touch X|pixel collision with "obj", wall, wall_up/down/left/right, mouse; false while hidden
+is_type|is_kind|(v,number|en|ko)
+boolean_basic_operator|=a == b != > < >= <=|numeric compare if both numbers
+boolean_and_or|=a and b / or|both sides always evaluated
+boolean_not|=not a|
+is_boost_mode|webgl_on|
+is_current_device_type|device_is|(desktop|tablet|mobile)
+is_touch_supported|can_touch|
+## calc
+set_visible_project_timer|timer_box|(SHOW|HIDE)
+choose_project_timer_action|timer_do|(START|STOP|RESET) timer is stopped until START
+get_project_timer_value|=timer|seconds
+calc_basic|=a + - * / b|decimal-exact math (slower)
+calc_rand|=rand(a,b)|inclusive; both integers -> integer, else 2 decimals; order free
+coordinate_mouse|=mouse.x mouse.y|
+coordinate_object|="obj".x / x y rot dir size|also .picture_index (1-based) .picture_name
+quotient_and_mod|=a // b, a % b|floor division; mod takes sign of b
+calc_operation|=sin(v) cos tan sqrt..|degrees; asin/acos outside -1..1 = error; log base 10; fract = unnatural
+get_date|date|(YEAR|MONTH|DAY|DAY_OF_WEEK|HOUR|MINUTE|SECOND)
+distance_something|=distance("obj"|mouse)|px between centers
+get_user_name|user_id|logged-in id (empty offline)
+get_nickname|nickname|empty offline
+length_of_string|=len(s)|
+reverse_of_string|reverse|(s)
+combine_something|=join(a,b,..)|
+char_at|=char(s,i)|1-based; out of range = error
+substring|=substr(s,a,b)|1-based inclusive; out of range = error
+count_match_string|count|(s,t) occurrences of t in s
+index_of_string|=find(s,t)|1-based position, 0 if absent
+replace_string|=replace(s,old,new)|all occurrences
+change_string_case|=upper(s) lower(s)|
+get_block_count|block_count|("obj"|all)
+change_rgb_to_hex|hex|(r,g,b) -> "#rrggbb"
+change_hex_to_rgb|rgb_of|("#rrggbb",r|g|b)
+get_boolean_value|bool_value|(cond) "TRUE"/"FALSE" as value
+## variable
+ask_and_wait|ask|(v) input box; result in answer
+get_canvas_input_value|=answer|
+set_visible_answer|answer_box|(SHOW|HIDE)
+get_variable|=$v|
+change_variable|=$v += n|numbers add; otherwise text concatenates
+set_variable|=$v = v|
+show_variable|var_show|($v)
+hide_variable|var_hide|($v)
+value_of_index_from_list|=@L[i]|1-based; out of range = error
+add_value_to_list|=@L add v|
+remove_value_from_list|=@L del i|
+insert_value_to_list|=@L insert i, v|i in 1..len+1
+change_value_list_index|=@L[i] = v|
+length_of_list|=len(@L)|
+is_included_in_list|=v in @L|
+show_list|list_show|(@L)
+hide_list|list_hide|(@L)
+variableAddButton||palette button
+listAddButton||palette button
+## func
+set_func_variable|=^local = v|function-local variable
+get_func_variable|=^local|
+functionAddButton||palette button
+showFunctionPropsButton||palette button
+function_name||palette label

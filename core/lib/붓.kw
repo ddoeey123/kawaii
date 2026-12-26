@@ -1,0 +1,30 @@
+## 선: line segment
+def 선(x1, y1, x2, y2)
+  goto :x1, :y1
+  start_drawing
+  goto :x2, :y2
+  stop_drawing
+
+## 삼각형: filled triangle (set_fill_color first)
+def 삼각형(x1, y1, x2, y2, x3, y3)
+  goto :x1, :y1
+  start_fill
+  goto :x2, :y2
+  goto :x3, :y3
+  goto :x1, :y1
+  stop_fill
+
+## 사각형: filled quad (3D faces; set_fill_color first)
+def 사각형(x1, y1, x2, y2, x3, y3, x4, y4)
+  goto :x1, :y1
+  start_fill
+  goto :x2, :y2
+  goto :x3, :y3
+  goto :x4, :y4
+  stop_fill
+
+## 원: n-gon by recursion, one tick
+def 원(cx, cy, r, a, step)
+  if :a < 360
+    &선(:cx + :r * cos(:a), :cy + :r * sin(:a), :cx + :r * cos(:a + :step), :cy + :r * sin(:a + :step))
+    &원(:cx, :cy, :r, :a + :step, :step)

@@ -1,0 +1,23 @@
+## ease: smoothstep
+def ease(u)
+  local r
+  ^r = :u * :u * (3 - 2 * :u)
+  return ^r
+
+## easeOut
+def easeOut(u)
+  local r
+  ^r = 1 - (1 - :u) ** 2
+  return ^r
+
+## easeBack: overshoot
+def easeBack(u)
+  local r, v
+  ^v = :u - 1
+  ^r = 1 + 2.7 * ^v * ^v * ^v + 1.7 * ^v * ^v
+  return ^r
+
+## 감속: step 1/n toward target, call in a loop
+def 감속(tx, ty, n)
+  x += (:tx - x) / :n
+  y += (:ty - y) / :n
