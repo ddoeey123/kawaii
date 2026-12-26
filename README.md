@@ -71,7 +71,7 @@ kawAI는 엔트리 AI 키트 대비 출력이 **11.3%**, 입력이 **19.7%**, �
 - 악용 방지를 위해 작품에 자동으로 카와이로 제작됨을 명시하는 안전장치가 삽입됩니다
 - 카와이를 이용하여 작품을 제작하거나 수정한 경우 안전장치와 별개로 작품 소개에 아래의 텍스트를 꼭 삽입하셔야 합니다
 
-> 이 작품은 kawAII(https://github.com/ddoeey123/kawaii/)를 이용하여 AI가 제작하였습니다
+> 이 작품은 kawAII(<https://github.com/ddoeey123/kawaii/>)를 이용하여 AI가 제작하였습니다
 
 - 카와이는 [엔트리 가속기(코잼가속기)](<https://github.com/spyoham/entry_3d/blob/main/%EC%97%94%ED%8A%B8%EB%A6%AC%20%EA%B0%80%EC%86%8D%EA%B8%B0/README.md>)와 [TessVM](https://github.com/ddtt786/tess)을 모두 지원합니다
 - AI가 카와이 환경 세팅 중에 일부 옵션 선택이나 승인을 요청할 수 있습니다
