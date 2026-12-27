@@ -95,7 +95,7 @@ object "title"                   # letters as pictures: any font, outline, per-l
 - A comparison is true/false, not 1/0: only `+` and `< >` read it as a number (the build refuses the rest).
 
 ## Natural work
-- Use the block for the job: no precomputed trig or long decimals; shapes by name block.
+- Use the block for the job: no precomputed trig; times and positions with 3 decimals at most (more only if the user asks); shapes by name block.
 - `def` only for code repeated 2-3+ times. Many similar things = one object + clones/shapes.
-- Names: the user's style or instructions; else short plain words in their language. No snake_case / camelCase English.
+- Names (objects, functions and their slots, variables): the user's style or instructions; else one or two everyday words in their language that another person understands. No initials or letter codes (`ab1`), no sentences, no snake_case / camelCase English. A file name or the text an object shows is a fine name.
 - No unused variables, functions, signals.

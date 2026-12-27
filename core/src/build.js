@@ -126,7 +126,9 @@ export const format = (problems) => problems.map((p) => `${p.level === 'error' ?
 /** the first few problems; errors first, so a long list of habit warnings never hides one */
 export function brief(all, max = 10, more = '') {
     const problems = [...new Map(all.map((p) => [`${p.where} ${p.message}`, p])).values()];
-    const sorted = [...problems].sort((a, b) => (a.level === 'error' ? 0 : 1) - (b.level === 'error' ? 0 : 1));
+    // errors first; number style last, or a dozen of them would hide what breaks the work
+    const rank = (p) => (p.level === 'error' ? 0 : p.rule === 'long-decimal' ? 2 : 1);
+    const sorted = [...problems].sort((a, b) => rank(a) - rank(b));
     return format(sorted.slice(0, max)) + (sorted.length > max ? `
 … +${sorted.length - max} more${more}` : '');
 }

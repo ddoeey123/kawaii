@@ -303,7 +303,7 @@ export function mesh(kind, dir, opt) {
 /** colour the faces of a written model from face `from` on whose centre passes `test(x, y, z)` */
 function paintFaces(dir, name, from, color, test) {
     const hex = /^#?([0-9a-f]{6})$/i.exec(String(color));
-    if (!hex) throw new Error('--hair #rrggbb or none');
+    if (!hex) throw new Error(`a colour is #rrggbb (--hair also none): ${color}`);
     const file = (key) => path.join(dir, `${name}_${key}.txt`);
     const read = (key) => fs.readFileSync(file(key), 'utf8').split('\n').filter(Boolean).map(Number);
     const at = ['vx', 'vy', 'vz'].map(read);
@@ -336,29 +336,41 @@ function human(dir, opt) {
     if (!opt.add) fs.rmSync(path.join(data, `${name}_f1.txt`), { force: true });
     const ranges = {};
     let first = !opt.add;
-    // every piece hangs from its joint at the origin: a limb downwards, the body and head upwards
+    // Every piece hangs from its joint at the origin: a limb downwards, the body and head upwards. The renderer sorts whole
+    // faces, so pieces of different colours must not pass through each other: one surface per part, coloured by height.
     const piece = (part, kind, o) => {
         const before = first ? 0 : count();
         mesh(kind, dir, { name, seg, rings: 6, ...o, ...(first ? {} : { add: true }) });
         first = false;
         const r = ranges[part] ?? (ranges[part] = [before + 1, 0]);
         r[1] = count();
+        return before;
     };
-    const limb = (part, length, radius, colourName) => piece(part, 'capsule', { size: radius, length: length / radius, color: colourName, at: `0,${-length / 2},0`, scale: '1,1,1' });
+    // the outline is "radius,height" from the bottom up, in body heights
+    const turned = (part, outline, color, scale = '1,1,1') => piece(part, 'revolve', { color, scale, profile: outline.split(' ').map((p) => p.split(',').map((v) => Number(v) * h).join(',')).join(' ') });
     const torso = 0.3 * h, neck = 0.04 * h, head = 0.075 * h, upper = 0.17 * h, fore = 0.16 * h, thigh = 0.23 * h, shin = 0.23 * h;
-    piece('body', 'capsule', { size: 0.1 * h, length: torso / (0.1 * h) - 1, color: colour.shirt, at: `0,${torso / 2},0`, scale: `${1.15 * wide},1,${0.7 * deep}` });
-    piece('body', 'capsule', { size: 0.085 * h, length: 0, color: colour.pants, at: '0,0,0', scale: `${1.15 * wide},0.7,${0.72 * deep}` });
+    const [hem, collar, arm] = [0.065 * h, 0.305 * h, 0.037 * h];
+    const trunk = turned('body', '0,-0.045 0.06,-0.035 0.085,0 0.084,0.065 0.081,0.1 0.095,0.19 0.1,0.235 0.1,0.264 0.087,0.283 0.031,0.305 0.028,0.346 0,0.346', colour.pants, `${1.15 * wide},1,${0.7 * deep}`);
+    paintFaces(data, name, trunk, colour.shirt, (x, y) => y > hem && y < collar);
+    paintFaces(data, name, trunk, colour.skin, (x, y) => y > collar);
     // details go in before the surface they sit on: at the same depth the face added first is drawn on top
-    for (const x of [-0.32, 0.32]) piece('head', 'box', { size: head * 0.12, seg: 1, color: '#22232a', at: `${x * head},${neck + head * 1.08},${-head * 0.95}`, scale: '1,0.8,0.4' });
-    piece('head', 'box', { size: head * 0.24, seg: 1, color: '#8a4f47', at: `0,${neck + head * 0.55},${-head * 0.86}`, scale: '1,0.22,0.2' });
-    const before = count();
-    piece('head', 'sphere', { size: head, seg: 12, rings: 8, color: colour.skin, at: `0,${neck + head},0`, scale: '0.9,1.05,0.95' });
+    for (const x of [-0.32, 0.32]) piece('head', 'box', { size: head * 0.12, seg: 1, color: '#22232a', at: `${x * head},${neck + head * 1.08},${-head * 0.87}`, scale: '1,0.8,0.15' });
+    piece('head', 'box', { size: head * 0.24, seg: 1, color: '#8a4f47', at: `0,${neck + head * 0.55},${-head * 0.86}`, scale: '1,0.22,0.1' });
+    const skull = piece('head', 'sphere', { size: head, seg: 12, rings: 8, color: colour.skin, at: `0,${neck + head},0`, scale: '0.9,1.05,0.95' });
     // hair is paint on the head itself: a second shell through it would sort wrongly
-    if (colour.hair !== 'none') paintFaces(data, name, before, colour.hair, (x, y, z) => y > neck + head * 1.55 || (z > head * 0.15 && y > neck + head * 0.55) || (Math.abs(x) > head * 0.72 && z > -head * 0.3 && y > neck + head));
-    for (const [part, c] of [['armUp', colour.shirt], ['armLow', long ? colour.shirt : colour.skin]]) limb(part, part === 'armUp' ? upper : fore, part === 'armUp' ? 0.035 * h : 0.028 * h, c);
+    if (colour.hair !== 'none') paintFaces(data, name, skull, colour.hair, (x, y, z) => y > neck + head * 1.55 || (z > head * 0.15 && y > neck + head * 0.55) || (Math.abs(x) > head * 0.72 && z > -head * 0.3 && y > neck + head));
+    for (const [part, sleeve] of [['armUp', colour.shirt], ['armLow', long ? colour.shirt : colour.skin]]) {
+        if (part === 'armUp') {
+            // a short sleeve ends above the elbow, so that both sides of the joint are skin
+            const from = turned(part, '0,-0.198 0.02,-0.192 0.028,-0.17 0.0305,-0.11 0.035,-0.11 0.037,-0.01 0.028,0.022 0,0.033', long ? sleeve : colour.skin);
+            if (!long) paintFaces(data, name, from, sleeve, (x, y) => y > -0.112 * h);
+        } else {
+            turned(part, '0,-0.158 0.022,-0.153 0.026,-0.14 0.028,0 0.02,0.02 0,0.028', sleeve);
+        }
+    }
     piece('armLow', 'sphere', { size: 0.032 * h, color: colour.skin, at: `0,${-fore - 0.02 * h},0`, scale: '0.8,1.1,0.6' });
-    limb('legUp', thigh, 0.05 * h, colour.pants);
-    limb('legLow', shin, 0.038 * h, colour.pants);
+    turned('legUp', '0,-0.262 0.025,-0.252 0.036,-0.23 0.045,-0.1 0.045,0 0.032,0.018 0,0.026', colour.pants);
+    turned('legLow', '0,-0.245 0.022,-0.238 0.026,-0.23 0.03,-0.2 0.037,-0.08 0.036,0 0.026,0.025 0,0.034', colour.pants);
     piece('legLow', 'box', { size: 0.035 * h, seg: 2, color: colour.shoes, at: `0,${-shin - 0.015 * h},${-0.03 * h}`, scale: '1,0.6,2' });
 
     const n = (v) => round(v);
@@ -377,14 +389,16 @@ function human(dir, opt) {
         ];
     };
     const hip = thigh + shin + 0.03 * h;
-    const shoulder = hip + torso * 0.9;
+    const shoulder = hip + 0.255 * h;
+    // the arms hang beside the torso; only the rounded shoulder reaches in (shirt on shirt), so that they do not float
+    const side = 0.115 * h * wide + 0.75 * arm;
     const lib = `# ${fn}: a plain jointed person made by \`mesh human\`. A base to change for the work (proportions, clothes, extra parts, poses),
 # not to ship as it is. Include after lib/mesh3d.kw; call between &m3_begin() and &m3_flush(). x y z = the point between the feet.
 # Angles in degrees: positive swings a limb forward (arm, leg) or bends a joint (elbow forward, knee back). turn 0 faces the camera.
 def ${fn}_pose(x, y, z, turn, armL, elbowL, armR, elbowR, legL, kneeL, legR, kneeR)
 ${add('body', ':x', `:y + ${n(hip)}`, ':z', 0, 0)}
 ${add('head', ':x', `:y + ${n(hip + torso)}`, ':z', 0, 0)}
-${[...limbPair('arm', -0.125 * h * wide, shoulder, 'armL', 'elbowL', upper, -6), ...limbPair('arm', 0.125 * h * wide, shoulder, 'armR', 'elbowR', upper, 6), ...limbPair('leg', -0.058 * h * wide, hip, 'legL', 'kneeL', thigh, 0), ...limbPair('leg', 0.058 * h * wide, hip, 'legR', 'kneeR', thigh, 0)].join('\n')}
+${[...limbPair('arm', -side, shoulder, 'armL', 'elbowL', upper, -6), ...limbPair('arm', side, shoulder, 'armR', 'elbowR', upper, 6), ...limbPair('leg', -0.058 * h * wide, hip, 'legL', 'kneeL', thigh, 0), ...limbPair('leg', 0.058 * h * wide, hip, 'legR', 'kneeR', thigh, 0)].join('\n')}
 
 def ${fn}_stand(x, y, z, turn)
   &${fn}_pose(:x, :y, :z, :turn, 0, 8, 0, 8, 0, 0, 0, 0)

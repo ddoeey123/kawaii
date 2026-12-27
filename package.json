@@ -1,6 +1,6 @@
 {
   "name": "ent-kawaii",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "description": "AI가 엔트리(playentry.org) 작품을 텍스트로 쓰고, .ent로 빌드하고, 직접 돌려 확인하는 도구 / Let an AI write Entry works as text, build .ent, run and verify them",
   "keywords": [
     "entry",

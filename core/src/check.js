@@ -215,7 +215,10 @@ export function check(built) {
                 if (textBox && /effect/.test(t)) add('error', 'textbox-effect', b, 'effect block in a text box: it has no effect layer, the runtime error stops and resets the whole project (help textbox)');
                 if (t === 'wait_second' && siblings[index + 1]?.type === 'wait_second') add('warn', 'double-wait', b, 'consecutive waits. merge into one');
                 if (t === 'number' || t === 'text') {
-                    if (/^-?\d+\.\d{5,}$/.test(String(b.params[0]))) add('warn', 'long-decimal', b, `long decimal ${b.params[0]}. shorten it or use a calc block (sin, /)`);
+                    // advice, not a rule: 3 places unless the user wants more; below 1 small factors (0.0001) are meant
+                    const places = /^-?\d+\.(\d+)$/.exec(String(b.params[0]))?.[1].length ?? 0;
+                    const big = Math.abs(Number(b.params[0])) >= 1;
+                    if (places >= (big ? 4 : 5)) add('warn', 'long-decimal', b, `long decimal ${b.params[0]}. ${big ? `write ${Math.round(b.params[0] * 1000) / 1000}` : 'shorten it or write it as a calculation (1 / 1080)'} (keep it if the user asked for this precision)`);
                 }
                 if (t === 'change_to_some_shape' && b.params[0]?.type === 'text') add('warn', 'shape-name', b, 'shape name given as text. a quoted name alone becomes a shape block');
                 if (t === 'wait_second' && Number(b.params[0]?.params?.[0]) < 0.1) {
